@@ -1,0 +1,1254 @@
+%% ============================================================
+%% vietphys.sty  —  Goi soan thao tai lieu vat li tieng Viet
+%% Phien ban : 2.0  (2025)
+%% Engine    : XeLaTeX (khuyen nghi) / pdfLaTeX
+%% ============================================================
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{vietphys}[2025/01/01 v2.0 Goi soan thao tai lieu vat li]
+
+\RequirePackage{ifxetex,ifluatex,etoolbox,xparse}
+
+%% ============================================================
+%% PHAN A: OPTIONS
+%% ============================================================
+\newif\if@xelatex   \@xelatexfalse
+\newif\if@showkey   \@showkeyfalse
+\newif\if@compact   \@compactfalse
+\ifxetex\@xelatextrue\fi
+\ifluatex\@xelatextrue\fi
+
+\newcommand{\vp@solmode}{inline}  %% inline | defer | hide
+\newcommand{\vp@curchapter}{}
+\newcommand{\vp@curtopic}{}
+
+\DeclareOption{showkey}{\@showkeytrue}
+\DeclareOption{hidekey}{\@showkeyfalse}
+\DeclareOption{compact}{\@compacttrue}
+\DeclareOption{inline} {\renewcommand{\vp@solmode}{inline}}
+\DeclareOption{defer}  {\renewcommand{\vp@solmode}{defer}}
+\DeclareOption{hide}   {\renewcommand{\vp@solmode}{hide}}
+\ProcessOptions\relax
+
+%% ============================================================
+%% PHAN B: GOI NEN
+%% ============================================================
+\if@xelatex
+  \RequirePackage{fontspec,polyglossia}
+  \setmainlanguage{vietnamese}
+  \setotherlanguage{english}
+  \setmainfont{Times New Roman}
+  \setsansfont{Arial}
+  \setmonofont{Courier New}
+\else
+  \RequirePackage[utf8]{inputenc}
+  \RequirePackage[T5]{fontenc}
+  \RequirePackage[vietnamese,english]{babel}
+  \RequirePackage{mathptmx}
+\fi
+
+\RequirePackage{amsmath,amssymb,amsthm,mathtools,physics}
+\RequirePackage{siunitx}
+\sisetup{output-decimal-marker={,},inter-unit-product=\cdot,
+         per-mode=symbol,separate-uncertainty=true}
+\AtBeginDocument{\pgfkeys{/pgf/number format/.cd,use comma=false}}
+
+\RequirePackage[a4paper,top=25mm,bottom=25mm,left=25mm,right=20mm]{geometry}
+\RequirePackage{xcolor,graphicx,float,enumitem}
+\RequirePackage{array,booktabs,tabularx,multicol,microtype}
+\RequirePackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=vpblue,urlcolor=vpblue,citecolor=vpblue}
+\RequirePackage{tikz,pgfplots}
+\pgfplotsset{compat=1.18}
+\usetikzlibrary{arrows.meta,calc,decorations.pathmorphing,
+  decorations.markings,patterns,angles,quotes,
+  shapes.geometric,positioning,fit,backgrounds}
+\RequirePackage[most]{tcolorbox}
+\tcbuselibrary{breakable,skins,theorems}
+\RequirePackage{fancyhdr,lastpage,keyval,environ,pgfkeys}
+
+%% ============================================================
+%% PHAN C: MAU SAC
+%% ============================================================
+\definecolor{vpblue}     {RGB}{0,84,166}
+\definecolor{vpblue2}    {RGB}{0,120,215}
+\definecolor{vpgreen}    {RGB}{0,128,64}
+\definecolor{vporange}   {RGB}{210,100,0}
+\definecolor{vpred}      {RGB}{192,0,0}
+\definecolor{vpgray}     {RGB}{96,96,96}
+\definecolor{vpgraylight}{RGB}{240,240,240}
+\definecolor{vpyellow}   {RGB}{255,230,100}
+\definecolor{vpbluebg}   {RGB}{235,242,252}
+
+%% ============================================================
+%% MODULE 1: TAG & METADATA
+%%
+%% Moi cau hoi co the gan: level, topic, chapter, id, source.
+%% Day la nen tang cho filter va AI sau nay.
+%%
+%% \vpSetChapter{ten}        dat chuong hien tai (ap dung cho cau tiep)
+%% \vpSetTopic{ten}          dat chu de hien tai
+%% \vpMeta{key=val,...}      gan cho cau tiep theo (mot lan)
+%%   level   = 1|2|3|4      NhanBiet|ThongHieu|VanDung|VanDungCao
+%%   topic   = chuoi
+%%   chapter = chuoi
+%%   id      = chuoi
+%%   source  = chuoi
+%% ============================================================
+\NewDocumentCommand{\vpSetChapter}{m}{\renewcommand{\vp@curchapter}{#1}}
+\NewDocumentCommand{\vpSetTopic}  {m}{\renewcommand{\vp@curtopic}{#1}}
+
+\newcommand{\vp@meta@level}  {}
+\newcommand{\vp@meta@topic}  {}
+\newcommand{\vp@meta@chapter}{}
+\newcommand{\vp@meta@id}     {}
+\newcommand{\vp@meta@source} {}
+
+\define@key{vpMeta}{level}  {\renewcommand{\vp@meta@level}{#1}}
+\define@key{vpMeta}{topic}  {\renewcommand{\vp@meta@topic}{#1}}
+\define@key{vpMeta}{chapter}{\renewcommand{\vp@meta@chapter}{#1}}
+\define@key{vpMeta}{id}     {\renewcommand{\vp@meta@id}{#1}}
+\define@key{vpMeta}{source} {\renewcommand{\vp@meta@source}{#1}}
+
+\newcommand{\vp@meta@reset}{%
+  \renewcommand{\vp@meta@level}{}%
+  \renewcommand{\vp@meta@topic}{\vp@curtopic}%
+  \renewcommand{\vp@meta@chapter}{\vp@curchapter}%
+  \renewcommand{\vp@meta@id}{}%
+  \renewcommand{\vp@meta@source}{}}
+\vp@meta@reset
+
+\NewDocumentCommand{\vpMeta}{m}{\vp@meta@reset\setkeys{vpMeta}{#1}}
+
+%% --- Cấu hình màu sắc cho từng Level ---
+\newcommand{\vpColorLvI}{vpgray}    % Nhận biết
+\newcommand{\vpColorLvII}{vpblue}   % Thông hiểu
+\newcommand{\vpColorLvIII}{vporange} % Vận dụng
+\newcommand{\vpColorLvIV}{vpred}     % Vận dụng cao
+
+%% Lệnh tùy chỉnh màu Level: \vpSetLevelColor{số}{màu}
+\NewDocumentCommand{\vpSetLevelColor}{mm}{%
+	\ifstrequal{#1}{1}{\renewcommand{\vpColorLvI}{#2}}{}%
+	\ifstrequal{#1}{2}{\renewcommand{\vpColorLvII}{#2}}{}%
+	\ifstrequal{#1}{3}{\renewcommand{\vpColorLvIII}{#2}}{}%
+	\ifstrequal{#1}{4}{\renewcommand{\vpColorLvIV}{#2}}{}%
+}
+
+\newcommand{\vp@levelname}[1]{%
+	\ifcase#1\or Nhận biết\or Thông hiểu\or Vận dụng\or Vận dụng cao\fi}
+
+%% Cập nhật Badge Level với màu sắc động
+\newcommand{\vp@levelbadge}[1]{%
+	\ifx\relax#1\relax\else
+	\ifnum#1=1 \def\vp@lvcol{\vpColorLvI}\fi
+	\ifnum#1=2 \def\vp@lvcol{\vpColorLvII}\fi
+	\ifnum#1=3 \def\vp@lvcol{\vpColorLvIII}\fi
+	\ifnum#1=4 \def\vp@lvcol{\vpColorLvIV}\fi
+	{\footnotesize\color{\vp@lvcol!90}\textbf{[\vp@levelname{#1}]}}%
+	\fi}
+%% ============================================================
+%% MODULE 2: TIEU DE TAI LIEU
+%% ============================================================
+\newcommand{\@vpTruong}{}\newcommand{\@vpTinh}{}
+\newcommand{\@vpKyThi}{}\newcommand{\@vpMon}{}
+\newcommand{\@vpNamHoc}{}\newcommand{\@vpThoiGian}{}
+\newcommand{\@vpMaDe}{}
+
+\NewDocumentCommand{\vpTruong}  {m}{\renewcommand{\@vpTruong}{#1}}
+\NewDocumentCommand{\vpTinh}    {m}{\renewcommand{\@vpTinh}{#1}}
+\NewDocumentCommand{\vpKyThi}   {m}{\renewcommand{\@vpKyThi}{#1}}
+\NewDocumentCommand{\vpMon}     {m}{\renewcommand{\@vpMon}{#1}}
+\NewDocumentCommand{\vpNamHoc}  {m}{\renewcommand{\@vpNamHoc}{#1}}
+\NewDocumentCommand{\vpThoiGian}{m}{\renewcommand{\@vpThoiGian}{#1}}
+\NewDocumentCommand{\vpMaDe}    {m}{\renewcommand{\@vpMaDe}{#1}}
+
+\newcommand{\vpTieuDe}{%
+  \begin{center}
+    \begin{tabular}{c}
+      \textbf{\MakeUppercase{\@vpTinh}}\\
+      \textbf{\MakeUppercase{\@vpTruong}}
+    \end{tabular}\hfill
+    \begin{tabular}{c}
+      \textbf{\MakeUppercase{\@vpKyThi}}\\
+      \textbf{Môn: \@vpMon{} --- Năm học \@vpNamHoc}\\
+      \textit{Thời gian làm bài: \@vpThoiGian{}
+        (không kể thời gian phát đề)}%
+      \ifx\@vpMaDe\empty\else\\\textit{Mã đề: \textbf{\@vpMaDe}}\fi
+    \end{tabular}
+  \end{center}%
+  \noindent\rule{\linewidth}{0.8pt}\vspace{2pt}}
+
+\NewDocumentCommand{\vpTieuDeOT}{mmO{}}{%
+  \begin{center}
+    {\large\bfseries\color{vpblue}#1}\\[2pt]
+    {\normalsize Lớp:~#2%
+      \if\relax\detokenize{#3}\relax\else{} --- #3\fi}
+  \end{center}%
+  \noindent\rule{\linewidth}{0.8pt}\vspace{4pt}}
+
+%% ============================================================
+%% MODULE 3: HEADER / FOOTER
+%% ============================================================
+\pagestyle{fancy}\fancyhf{}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0.4pt}
+\fancyhead[L]{\small\color{vpgray}\@vpTruong}
+\fancyhead[C]{\small\color{vpgray}\@vpMon}
+\fancyhead[R]{\small\color{vpgray}\@vpNamHoc}
+\fancyfoot[L]{\small\color{vpgray}Trang~\thepage/\pageref{LastPage}}
+\fancyfoot[R]{\small\color{vpgray}\today}
+\fancypagestyle{plain}{\fancyhf{}\renewcommand{\headrulewidth}{0pt}%
+  \fancyfoot[C]{\small\color{vpgray}\thepage}}
+
+%% ============================================================
+%% MODULE 4: CAU HOI — DATA-DRIVEN
+%%
+%% Option chung cho moi dang:
+%%   dapan  = A|B|C|D hoac {a-D,b-S} hoac gia tri bat ky
+%%   diem   = so thap phan (vd 0.25, 1.0, 2.0)
+%%   cols   = 1|2|4  (chi cho tnkq)
+%%   lines  = N      (so dong cham sau cau)
+%%   level  = 1-4    (muc do nhan thuc)
+%%   topic  = chuoi  (chu de kien thuc)
+%%   source = chuoi  (nguon trich dan)
+%%   id     = chuoi  (ma cau, dung cho ngan hang de)
+%%
+%% Ten lenh phuong an:
+%%   \vpA{} \vpB{} \vpC{} \vpD{}   (chuan, co namespace)
+%%   \pA{}  \pB{}  \pC{}  \pD{}    (tuong thich nguoc)
+%%
+%% Ten lenh menh de D/S:
+%%   \vpMDA{} \vpMDB{} \vpMDC{} \vpMDD{}   (chuan)
+%%   \mda{}   \mdb{}   \mdc{}   \mdd{}     (tuong thich nguoc)
+%%
+%% Ten "Cau" co the doi:
+%%   \renewcommand{\vpNameCau}{Question}
+%% ============================================================
+
+\newcounter{vpCau}\setcounter{vpCau}{0}
+
+
+\newcommand{\vp@dapan}{}
+\newcommand{\vp@diem} {}
+\newcommand{\vp@cols} {2}
+\newcommand{\vp@lines}{0}
+\newcommand{\vp@pA}{}\newcommand{\vp@pB}{}
+\newcommand{\vp@pC}{}\newcommand{\vp@pD}{}
+\newcommand{\vp@mda}{}\newcommand{\vp@mdb}{}
+\newcommand{\vp@mdc}{}\newcommand{\vp@mdd}{}
+
+%% SỬA LỖI: Thêm cờ nohead
+\newif\if@vpnohead\@vpnoheadfalse
+
+%% Keys dung chung cho moi dang cau
+\newcommand{\vp@defkeys}[1]{%
+	\define@key{#1}{dapan} {\renewcommand{\vp@dapan}{##1}}%
+	\define@key{#1}{diem}  {\renewcommand{\vp@diem}{##1}}%
+	\define@key{#1}{lines} {\renewcommand{\vp@lines}{##1}}%
+	\define@key{#1}{level} {\renewcommand{\vp@meta@level}{##1}}%
+	\define@key{#1}{topic} {\renewcommand{\vp@meta@topic}{##1}}%
+	\define@key{#1}{source}{\renewcommand{\vp@meta@source}{##1}}%
+	\define@key{#1}{id}    {\renewcommand{\vp@meta@id}{##1}}%
+	\define@key{#1}{nohead}[]{\@vpnoheadtrue}} % <--- TÍNH NĂNG MỚI
+\vp@defkeys{vpKQ}\define@key{vpKQ}{cols}{\renewcommand{\vp@cols}{#1}}
+\vp@defkeys{vpDS}
+\vp@defkeys{vpNG}
+\vp@defkeys{vpTL}
+
+%% Ten "Cau" co the doi
+\newcommand{\vpNameCau}{Câu}
+\newcommand{\vpNameBai}{Bài}
+
+%% --- Công tắc hiện/ẩn điểm số ---
+\newif\if@vpshowdiem \@vpshowdiemtrue
+\NewDocumentCommand{\vpShowDiemOn}{}{\@vpshowdiemtrue}
+\NewDocumentCommand{\vpShowDiemOff}{}{\@vpshowdiemfalse}
+
+%% Cập nhật Header câu hỏi (Sửa thành \newcommand)
+\newcommand{\vp@qhead}[4]{%
+	\noindent\textbf{#1~#2.}%
+	% Kiểm tra công tắc hiện điểm
+	\if@vpshowdiem
+	\if\relax\detokenize\expandafter{#3}\relax\else~{\small\textit{(#3~điểm)}}\fi%
+	\fi
+	% Hiện badge Level với màu tương ứng
+	\if\relax\detokenize\expandafter{\vp@meta@level}\relax\else~\vp@levelbadge{\vp@meta@level}\fi%
+	% Hiện nguồn (source)
+	\if\relax\detokenize\expandafter{#4}\relax\else~{\footnotesize\color{vpgray}[#4]}\fi%
+	\space\ignorespaces}
+
+%% Lenh phuong an (chuan + tuong thich nguoc)
+\NewDocumentCommand{\vpA}{m}{\renewcommand{\vp@pA}{#1}}
+\NewDocumentCommand{\vpB}{m}{\renewcommand{\vp@pB}{#1}}
+\NewDocumentCommand{\vpC}{m}{\renewcommand{\vp@pC}{#1}}
+\NewDocumentCommand{\vpD}{m}{\renewcommand{\vp@pD}{#1}}
+\NewDocumentCommand{\pA} {m}{\renewcommand{\vp@pA}{#1}}
+\NewDocumentCommand{\pB} {m}{\renewcommand{\vp@pB}{#1}}
+\NewDocumentCommand{\pC} {m}{\renewcommand{\vp@pC}{#1}}
+\NewDocumentCommand{\pD} {m}{\renewcommand{\vp@pD}{#1}}
+
+%% Lenh menh de D/S (chuan + tuong thich nguoc)
+\NewDocumentCommand{\vpMDA}{m}{\renewcommand{\vp@mda}{#1}}
+\NewDocumentCommand{\vpMDB}{m}{\renewcommand{\vp@mdb}{#1}}
+\NewDocumentCommand{\vpMDC}{m}{\renewcommand{\vp@mdc}{#1}}
+\NewDocumentCommand{\vpMDD}{m}{\renewcommand{\vp@mdd}{#1}}
+\NewDocumentCommand{\mda}  {m}{\renewcommand{\vp@mda}{#1}}
+\NewDocumentCommand{\mdb}  {m}{\renewcommand{\vp@mdb}{#1}}
+\NewDocumentCommand{\mdc}  {m}{\renewcommand{\vp@mdc}{#1}}
+\NewDocumentCommand{\mdd}  {m}{\renewcommand{\vp@mdd}{#1}}
+
+%% ---- tnkq ----
+%% Khai báo biến đo lường toàn cục
+\newbox\vp@boxA \newbox\vp@boxB \newbox\vp@boxC \newbox\vp@boxD
+\newlength{\vp@maxwd}
+
+\newenvironment{tnkq}[1][]{%
+	\vp@meta@reset
+	\renewcommand{\vp@dapan}{}%
+	\renewcommand{\vp@cols}{auto}% <--- Mặc định cấu hình Auto
+	\renewcommand{\vp@diem}{}\renewcommand{\vp@lines}{0}%
+	\@vpnoheadfalse
+	\setkeys{vpKQ}{#1}%
+	\refstepcounter{vpCau}%
+	\vp@ans@save{kq}{\thevpCau}{\vp@dapan}%
+	\if@vpnohead\else\vp@qhead{\vpNameCau}{\thevpCau}{\vp@diem}{\vp@meta@source}\fi
+}{%
+	\par\vspace{4pt}
+	%% 1. ĐO ĐỘ RỘNG CỦA 4 ĐÁP ÁN
+	\sbox\vp@boxA{\textbf{A.}~\vp@pA}%
+	\sbox\vp@boxB{\textbf{B.}~\vp@pB}%
+	\sbox\vp@boxC{\textbf{C.}~\vp@pC}%
+	\sbox\vp@boxD{\textbf{D.}~\vp@pD}%
+	
+	\setlength{\vp@maxwd}{\wd\vp@boxA}%
+	\ifdim\wd\vp@boxB>\vp@maxwd \setlength{\vp@maxwd}{\wd\vp@boxB}\fi
+	\ifdim\wd\vp@boxC>\vp@maxwd \setlength{\vp@maxwd}{\wd\vp@boxC}\fi
+	\ifdim\wd\vp@boxD>\vp@maxwd \setlength{\vp@maxwd}{\wd\vp@boxD}\fi
+	
+	%% 2. THUẬT TOÁN QUYẾT ĐỊNH SỐ CỘT (ĐÃ FIX LỖI SO SÁNH CHUỖI)
+	\def\vp@finalcols{1}%
+	\ifdefstring{\vp@cols}{auto}{%
+		\ifdim\vp@maxwd<0.235\linewidth \def\vp@finalcols{4}%
+		\else\ifdim\vp@maxwd<0.48\linewidth \def\vp@finalcols{2}%
+		\else \def\vp@finalcols{1}%
+		\fi\fi
+	}{%
+		\edef\vp@finalcols{\vp@cols}%
+	}
+	
+	%% 3. CHIA KHUNG MINIPAGE
+	\ifnum\vp@finalcols=4 \def\vp@w{0.235\linewidth} \fi
+	\ifnum\vp@finalcols=2 \def\vp@w{0.48\linewidth} \fi
+	\ifnum\vp@finalcols=1 \def\vp@w{\linewidth} \fi
+	
+	%% 4. RENDER CÁC PHƯƠNG ÁN (FIX LỖI LỆCH CỘT TỐI ƯU 100%)
+	\noindent
+	\ifnum\vp@finalcols=4
+	\begin{minipage}[t]{\vp@w}\textbf{A.}~\vp@pA\end{minipage}\hfill
+	\begin{minipage}[t]{\vp@w}\textbf{B.}~\vp@pB\end{minipage}\hfill
+	\begin{minipage}[t]{\vp@w}\textbf{C.}~\vp@pC\end{minipage}\hfill
+	\begin{minipage}[t]{\vp@w}\textbf{D.}~\vp@pD\end{minipage}%
+	\else\ifnum\vp@finalcols=2
+	\begin{minipage}[t]{\vp@w}\textbf{A.}~\vp@pA\end{minipage}\hfill
+	\begin{minipage}[t]{\vp@w}\textbf{B.}~\vp@pB\end{minipage}\par\vspace{4pt}\noindent
+	\begin{minipage}[t]{\vp@w}\textbf{C.}~\vp@pC\end{minipage}\hfill
+	\begin{minipage}[t]{\vp@w}\textbf{D.}~\vp@pD\end{minipage}%
+	\else
+	\begin{minipage}[t]{\vp@w}\textbf{A.}~\vp@pA\end{minipage}\par\vspace{4pt}\noindent
+	\begin{minipage}[t]{\vp@w}\textbf{B.}~\vp@pB\end{minipage}\par\vspace{4pt}\noindent
+	\begin{minipage}[t]{\vp@w}\textbf{C.}~\vp@pC\end{minipage}\par\vspace{4pt}\noindent
+	\begin{minipage}[t]{\vp@w}\textbf{D.}~\vp@pD\end{minipage}%
+	\fi\fi
+	\par
+	
+	%% 5. IN ĐÁP ÁN (DÀNH CHO BẢN GIÁO VIÊN)
+	\if@showkey\vspace{4pt}\noindent{\footnotesize\color{vpred}%
+		\textbf{Đáp án:~\vp@dapan}}\par\fi
+	\vp@dotifon{tnkq}%
+	\vp@dotlines{\vp@lines}%
+	\if@compact\vspace{2pt}\else\vspace{5pt}\fi
+}
+
+%% ---- tnds ----
+\newenvironment{tnds}[1][]{%
+	\vp@meta@reset
+	\renewcommand{\vp@dapan}{}\renewcommand{\vp@diem}{}%
+	\renewcommand{\vp@lines}{0}%
+	\@vpnoheadfalse
+	\setkeys{vpDS}{#1}%
+	\refstepcounter{vpCau}%
+	\vp@ans@save{ds}{\thevpCau}{\vp@dapan}%
+	\if@vpnohead\else\vp@qhead{\vpNameCau}{\thevpCau}{\vp@diem}{\vp@meta@source}\fi
+}{%
+	\par
+	%% SỬA LỖI: Chỉnh leftmargin=0pt để sát lề trái, tăng khoảng cách dòng cho thoáng
+	\begin{itemize}[leftmargin=0pt,label={},
+		topsep=4pt,itemsep=2pt,parsep=0pt]
+		\item\textbf{a)}~\vp@mda
+		\item\textbf{b)}~\vp@mdb
+		\item\textbf{c)}~\vp@mdc
+		\item\textbf{d)}~\vp@mdd
+	\end{itemize}
+	
+	%% 5. IN ĐÁP ÁN (DÀNH CHO BẢN GIÁO VIÊN)
+	\if@showkey\vspace{4pt}\noindent{\footnotesize\color{vpred}%
+		\textbf{Đáp án:~\vp@dapan}}\par\fi
+	\vp@dotifon{tnds}%
+	\vp@dotlines{\vp@lines}%
+	\if@compact\vspace{2pt}\else\vspace{5pt}\fi
+}
+
+%% ---- tnng ----
+\newenvironment{tnng}[1][]{%
+	\vp@meta@reset
+	\renewcommand{\vp@dapan}{}\renewcommand{\vp@diem}{}%
+	\renewcommand{\vp@lines}{0}%
+	\@vpnoheadfalse
+	\setkeys{vpNG}{#1}%
+	\refstepcounter{vpCau}%
+	\vp@ans@save{ng}{\thevpCau}{\vp@dapan}%
+	\if@vpnohead\else\vp@qhead{\vpNameCau}{\thevpCau}{\vp@diem}{\vp@meta@source}\fi
+}{%
+	\par
+	\if@showkey\noindent{\footnotesize\color{vpred}%
+		\textbf{Đáp án:~\vp@dapan}}\par\fi
+	\vp@dotifon{tnng}%
+	\vp@dotlines{\vp@lines}%
+	\if@compact\vspace{2pt}\else\vspace{5pt}\fi}
+
+%% ---- tluan ----
+\newenvironment{tluan}[1][]{%
+	\vp@meta@reset
+	\renewcommand{\vp@diem}{}\renewcommand{\vp@lines}{0}%
+	\@vpnoheadfalse
+	\setkeys{vpTL}{#1}%
+	\refstepcounter{vpCau}%
+	\if@vpnohead\else\vp@qhead{\vpNameCau}{\thevpCau}{\vp@diem}{\vp@meta@source}\fi
+}{%
+	\par
+	\vp@dotifon{tluan}%
+	\vp@dotlines{\vp@lines}%
+	\if@compact\vspace{4pt}\else\vspace{8pt}\fi}
+
+%% ---- loigiai ----
+%\newenvironment{loigiai}{\vp@sol@begin}{\vp@sol@end}
+
+%% ============================================================
+%% MODULE 5: BOX LY THUYET
+%% ============================================================
+\newtcbtheorem[number within=section]{dinhlytcb}{Định lý}{
+  colback=vpbluebg,colframe=vpblue,fonttitle=\bfseries,
+  breakable,theorem style=plain,separator sign none,
+  description delimiters parenthesis}{dl}
+
+\newtcbtheorem[number within=section]{hequatcb}{Hệ quả}{
+  colback=white,colframe=vpblue!60,fonttitle=\bfseries\itshape,
+  breakable,theorem style=plain,separator sign none}{hq}
+
+\newtcolorbox{congthuc}[1][]{enhanced,
+  colback=vpyellow!60,colframe=vporange,title={#1},
+  fonttitle=\bfseries\small,left=6pt,right=6pt,top=4pt,bottom=4pt,
+  attach boxed title to top left={yshift=-2mm,xshift=4mm},
+  boxed title style={colback=vporange,colframe=vporange,
+    sharp corners,left=2pt,right=2pt},breakable}
+
+\newcounter{vpVD}[section]
+\newtcolorbox[use counter=vpVD]{vidu}[1][]{enhanced,
+  colback=white,colframe=vpgreen,
+  title={\textbf{Ví dụ~\thevpVD}%
+    \if\relax\detokenize{#1}\relax\else:~#1\fi},
+  fonttitle=\small\bfseries,left=6pt,right=6pt,top=4pt,bottom=4pt,
+  breakable,borderline west={2pt}{0pt}{vpgreen}}
+
+\newtcolorbox{chuY}[1][Chú ý]{enhanced,
+  colback=vpred!5,colframe=vpred,title={#1},
+  fonttitle=\bfseries\small,left=6pt,right=6pt,top=4pt,bottom=4pt,breakable}
+
+\newtcolorbox{ghiNho}[1][Ghi nhớ]{enhanced,
+  colback=vpbluebg,colframe=vpblue,title={#1},
+  fonttitle=\bfseries\small,left=6pt,right=6pt,top=4pt,bottom=4pt,breakable}
+
+\newtcolorbox{lyThuyet}[1][]{enhanced,breakable,
+  colback=vpgraylight,colframe=vpblue,
+  title={\textbf{Lý thuyết}%
+    \if\relax\detokenize{#1}\relax\else:~#1\fi},
+  fonttitle=\small\bfseries,left=8pt,right=8pt,top=6pt,bottom=6pt,
+  borderline west={3pt}{0pt}{vpblue}}
+
+%% ============================================================
+%% MODULE 6: TIEN ICH VAT LI
+%% ============================================================
+\newcommand{\vpms}  {\,\si{m/s}}    \newcommand{\vpmsq} {\,\si{m/s^2}}
+\newcommand{\vpkms} {\,\si{km/s}}   \newcommand{\vpN}   {\,\si{N}}
+\newcommand{\vpJ}   {\,\si{J}}      \newcommand{\vpW}   {\,\si{W}}
+\newcommand{\vpHz}  {\,\si{Hz}}     \newcommand{\vpkHz} {\,\si{kHz}}
+\newcommand{\vpMHz} {\,\si{MHz}}    \newcommand{\vpOhm} {\,\si{\ohm}}
+\newcommand{\vpkOhm}{\,\si{k\ohm}} \newcommand{\vpeV}  {\,\si{eV}}
+\newcommand{\vpMeV} {\,\si{MeV}}   \newcommand{\vpTes} {\,\si{T}}
+\newcommand{\vpWb}  {\,\si{Wb}}    \newcommand{\vpCoul}{\,\si{C}}
+\newcommand{\vpV}   {\,\si{V}}     \newcommand{\vpAmp} {\,\si{A}}
+\newcommand{\vpF}   {\,\si{F}}     \newcommand{\vpH}   {\,\si{H}}
+\newcommand{\vpPa}  {\,\si{Pa}}    \newcommand{\vpK}   {\,\si{K}}
+
+\newcommand{\vpg}     {\ensuremath{g=10\,\si{m/s^2}}}
+\newcommand{\vpgexact}{\ensuremath{g=9{,}8\,\si{m/s^2}}}
+\newcommand{\vect}[1]{\overrightarrow{#1}}
+\newcommand{\magn}[1]{\left\lvert#1\right\rvert}
+\newcommand{\vphl}[1]{\colorbox{vpyellow!70}{\ensuremath{#1}}}
+\newcommand{\vpNA} {\ensuremath{N_{\!A}=6{,}022\times10^{23}\,\si{mol^{-1}}}}
+\newcommand{\vpkB} {\ensuremath{k_B=1{,}38\times10^{-23}\,\si{J/K}}}
+\newcommand{\vpRgas}{\ensuremath{R=8{,}314\,\si{J/(mol\cdot K)}}}
+\newcommand{\vpc}  {\ensuremath{c=3\times10^{8}\,\si{m/s}}}
+\newcommand{\vph}  {\ensuremath{h=6{,}626\times10^{-34}\,\si{J\cdot s}}}
+\newcommand{\vpqe} {\ensuremath{e=1{,}6\times10^{-19}\,\si{C}}}
+
+%% ============================================================
+%% MODULE 7: HINH VE TIKZ
+%%
+%% Luu y ky thuat:
+%% - Moi lenh draw/node/fill ket thuc bang ;
+%% - Khong dung \pgfmathsetmacro (sinh dau phay thap phan)
+%% - Tinh toa do bang {expr} truc tiep trong TikZ
+%% ============================================================
+\newcommand{\vpBlock}[3][]{%
+  \node[draw,thick,fill=gray!25,minimum width=1cm,
+        minimum height=0.8cm,#1] at (#2) {$#3$};}
+
+\newcommand{\vpSpring}[2]{%
+  \draw[thick,decorate,decoration={coil,aspect=0.4,
+    segment length=4pt,amplitude=4pt}] (#1) -- (#2);}
+
+\newcommand{\vpRope}[2]{\draw[thick] (#1) -- (#2);}
+
+\newcommand{\vpIncline}[2]{%
+  \draw[thick,fill=gray!15]
+    (0,0) -- ({#2*cos(#1)},0) -- (0,{#2*sin(#1)}) -- cycle;
+  \draw[->] (0.55,0)
+    arc[start angle=0,end angle=#1,radius=0.55]
+    node[midway,right,font=\scriptsize] {$#1°$};}
+
+\newcommand{\vpWall}[2]{%
+  \draw[thick] (#1) -- ++(0,#2);
+  \draw[pattern=north east lines,pattern color=gray!60]
+    ($(#1)+(-0.15,0)$) rectangle ($(#1)+(0,#2)$);}
+
+\newcommand{\vpFloor}[3]{%
+  \draw[thick] (#1,#3) -- (#2,#3);
+  \draw[pattern=north east lines,pattern color=gray!50]
+    (#1,{(#3)-0.18}) rectangle (#2,#3);}
+
+\newcommand{\vpPulley}[2]{%
+  \draw[thick,fill=gray!20] (#1) circle (#2);
+  \draw[thick,fill=white] (#1) circle ({(#2)*0.25});}
+
+\newcommand{\vpMirror}[2]{%
+  \draw[very thick,blue!70!black] (#1) -- (#2);
+  \draw[pattern=north east lines,pattern color=blue!25]
+    ($(#1)!4pt!90:(#2)$) -- (#1) -- (#2) --
+    ($(#2)!4pt!-90:(#1)$) -- ($(#1)!4pt!-90:(#2)$) -- cycle;}
+
+\newcommand{\vpLens}[2]{%
+  \draw[thick,fill=cyan!20]
+    ($(#1)+(0,{(#2)/2})$)
+    .. controls ++(0.35,0) and ++(0.35,0) ..
+    ($(#1)+(0,{-(#2)/2})$)
+    .. controls ++(-0.35,0) and ++(-0.35,0) .. cycle;
+  \draw[dashed,gray!70] ($(#1)+(-2.2,0)$) -- ($(#1)+(2.2,0)$);}
+
+\NewDocumentCommand{\vpRay}{O{}mm}{%
+  \draw[->,thick,yellow!50!orange,#1] (#2) -- (#3);}
+
+\newcommand{\vpBlockOnIncline}[3]{%
+  \begin{scope}
+    \vpIncline{#1}{#2}
+    \begin{scope}[shift={({#2*cos(#1)*0.5},{#2*sin(#1)*0.5})},rotate=#1]
+      \vpBlock{0,0.45}{#3}
+    \end{scope}
+  \end{scope}}
+
+\newcommand{\vpPendulum}[4]{%
+  \fill (#1) circle (0.05);
+  \draw[thick] (#1) -- ++(#3:#2) coordinate (vpBN);
+  \filldraw[fill=gray!30,thick] (vpBN) circle (0.18)
+    node[below=3pt,font=\small] {$#4$};}
+
+%% ============================================================
+%% MODULE 8: CHEN HINH KEM VAN BAN
+%%
+%% \vpImmini[ratio=0.65,gap=0.03,valign=t,notcb]{text}{img}
+%% \vpImminiL[...]{text}{img}
+%% \vpImTikz[...]{text}{code-tikz}
+%% ============================================================
+\newcommand{\vp@imratio}{0.65}
+\newcommand{\vp@imgap}{0.03}
+\newcommand{\vp@imvalign}{t}
+\newif\if@vpnotcb\@vpnotcbfalse
+
+\define@key{vpIM}{ratio} {\renewcommand{\vp@imratio}{#1}}
+\define@key{vpIM}{gap}   {\renewcommand{\vp@imgap}{#1}}
+\define@key{vpIM}{valign}{\renewcommand{\vp@imvalign}{#1}}
+\define@key{vpIM}{notcb}[]{\@vpnotcbtrue}
+
+\newlength{\vp@textwd}\newlength{\vp@imgwd}\newlength{\vp@gapwd}
+
+\newcommand{\vp@imcalc}{%
+  \setlength{\vp@gapwd}{\vp@imgap\linewidth}%
+  \setlength{\vp@textwd}{\vp@imratio\linewidth}%
+  \setlength{\vp@imgwd}{\linewidth}%
+  \addtolength{\vp@imgwd}{-\vp@textwd}%
+  \addtolength{\vp@imgwd}{-\vp@gapwd}}
+
+\newcommand{\vp@imwrap}[1]{%
+  \if@vpnotcb#1%
+  \else
+    \begin{tcolorbox}[enhanced,breakable,colback=white,colframe=white,
+      boxsep=0pt,left=0pt,right=0pt,top=2pt,bottom=2pt,sharp corners]%
+    #1\end{tcolorbox}\fi}
+
+\NewDocumentCommand{\vpImmini}{O{}mm}{%
+  \renewcommand{\vp@imratio}{0.65}\renewcommand{\vp@imgap}{0.03}%
+  \renewcommand{\vp@imvalign}{t}\@vpnotcbfalse\setkeys{vpIM}{#1}%
+  \vp@imcalc
+  \vp@imwrap{\noindent
+    \begin{minipage}[\vp@imvalign]{\vp@textwd}#2\end{minipage}%
+    \hspace{\vp@gapwd}%
+    \begin{minipage}[\vp@imvalign]{\vp@imgwd}\centering#3\end{minipage}\par}}
+
+\NewDocumentCommand{\vpImminiL}{O{}mm}{%
+  \renewcommand{\vp@imratio}{0.65}\renewcommand{\vp@imgap}{0.03}%
+  \renewcommand{\vp@imvalign}{t}\@vpnotcbfalse\setkeys{vpIM}{#1}%
+  \vp@imcalc
+  \vp@imwrap{\noindent
+    \begin{minipage}[\vp@imvalign]{\vp@imgwd}\centering#3\end{minipage}%
+    \hspace{\vp@gapwd}%
+    \begin{minipage}[\vp@imvalign]{\vp@textwd}#2\end{minipage}\par}}
+
+%% Lệnh đặc biệt hút tiêu đề vào hộp chữ
+\NewDocumentCommand{\vpImminiCau}{O{}mm}{%
+	\renewcommand{\vp@imratio}{0.65}\renewcommand{\vp@imgap}{0.03}%
+	\renewcommand{\vp@imvalign}{t}\@vpnotcbfalse\setkeys{vpIM}{#1}%
+	\vp@imcalc
+	\vp@imwrap{%
+		\ifvmode\else\par\fi\nopagebreak\vspace{2pt}\noindent
+		\begin{minipage}[\vp@imvalign]{\vp@textwd}%
+			\vp@qhead{\vpNameCau}{\thevpCau}{\vp@diem}{\vp@meta@source}#2%
+		\end{minipage}%
+		\hspace{\vp@gapwd}%
+		\begin{minipage}[\vp@imvalign]{\vp@imgwd}\centering#3\end{minipage}\par}}
+
+\NewDocumentCommand{\vpImTikzCau} {O{}mm}%
+{\vpImminiCau[#1]{#2}{\begin{tikzpicture}#3\end{tikzpicture}}}
+
+\NewDocumentCommand{\vpImTikz} {O{}mm}%
+  {\vpImmini[#1]{#2}{\begin{tikzpicture}#3\end{tikzpicture}}}
+\NewDocumentCommand{\vpImTikzL}{O{}mm}%
+  {\vpImminiL[#1]{#2}{\begin{tikzpicture}#3\end{tikzpicture}}}
+
+%% ============================================================
+%% MODULE 9: MOI TRUONG CAU HOI LINH HOAT
+%%
+%% \vpNewEnv{ten}{Ten hien thi}{style}{mau}{icon}
+%%   style: plain | border | leftbar | box | fancy
+%%
+%% Option khi dung:
+%%   diem, nguon, label, lines, level, topic, source
+%%
+%% \vpSetEnv{ten}{key=val,...}
+%% \vpResetCounter[n]{ten}
+%% 5 san: cau, baitap, bai, vidux, tinhh
+%% ============================================================
+\newcommand{\vpenv@set}[3]{\expandafter\gdef\csname vpenv@#1@#2\endcsname{#3}}
+\newcommand{\vpenv@get}[2]{\csname vpenv@#1@#2\endcsname}
+
+\newcommand{\vpenv@diem}{}\newcommand{\vpenv@nguon}{}
+\newcommand{\vpenv@label}{}\newcommand{\vpenv@lines}{0}
+
+\define@key{vpenvUse}{diem}  {\renewcommand{\vpenv@diem}{#1}}
+\define@key{vpenvUse}{nguon} {\renewcommand{\vpenv@nguon}{#1}}
+\define@key{vpenvUse}{label} {\renewcommand{\vpenv@label}{#1}}
+\define@key{vpenvUse}{lines} {\renewcommand{\vpenv@lines}{#1}}
+\define@key{vpenvUse}{level} {\renewcommand{\vp@meta@level}{#1}}
+\define@key{vpenvUse}{topic} {\renewcommand{\vp@meta@topic}{#1}}
+\define@key{vpenvUse}{source}{\renewcommand{\vp@meta@source}{#1}}
+
+\newcommand{\vpenv@tmp@name}{}\newcommand{\vpenv@tmp@style}{plain}
+\newcommand{\vpenv@tmp@color}{vpblue}\newcommand{\vpenv@tmp@icon}{}
+\define@key{vpenvDef}{name}  {\renewcommand{\vpenv@tmp@name}{#1}}
+\define@key{vpenvDef}{style} {\renewcommand{\vpenv@tmp@style}{#1}}
+\define@key{vpenvDef}{color} {\renewcommand{\vpenv@tmp@color}{#1}}
+\define@key{vpenvDef}{icon}  {\renewcommand{\vpenv@tmp@icon}{#1}}
+
+\def\vp@sty@plain{plain}\def\vp@sty@border{border}
+\def\vp@sty@leftbar{leftbar}\def\vp@sty@box{box}\def\vp@sty@fancy{fancy}
+
+\newcommand{\vpenv@title}[4]{%
+  \ifx\relax#1\relax\else#1~\fi\textbf{#2~#3}%
+  \ifx\relax#4\relax\else~\textit{\small(#4~điểm)}\fi}
+
+\newcommand{\vpNewEnv}[5]{%
+  \vpenv@set{#1}{name}{#2}\vpenv@set{#1}{style}{#3}%
+  \vpenv@set{#1}{color}{#4}\vpenv@set{#1}{icon}{#5}%
+  \@ifundefined{c@#1}{\newcounter{#1}}{}%
+  \newenvironment{#1}[1][]{%
+    \vp@meta@reset
+    \renewcommand{\vpenv@diem}{}\renewcommand{\vpenv@nguon}{}%
+    \renewcommand{\vpenv@label}{}\renewcommand{\vpenv@lines}{0}%
+    \setkeys{vpenvUse}{##1}%
+    \refstepcounter{#1}%
+    \if\relax\detokenize\expandafter{\vpenv@label}\relax\else
+      \label{\vpenv@label}\fi
+    \edef\vp@curtitle{%
+      \noexpand\vpenv@title{\vpenv@get{#1}{icon}}{\vpenv@get{#1}{name}}%
+        {\expandafter\noexpand\csname the#1\endcsname}{\vpenv@diem}}%
+    \def\vp@ng@h{}%
+    \if\relax\detokenize\expandafter{\vpenv@nguon}\relax\else
+      \def\vp@ng@h{\hfill{\footnotesize\normalfont[\vpenv@nguon]}}\fi
+    \def\vp@ng@p{}%
+    \if\relax\detokenize\expandafter{\vpenv@nguon}\relax\else
+      \def\vp@ng@p{~{\footnotesize\color{vpgray}[\vpenv@nguon]}}\fi
+    \edef\vp@cs{\vpenv@get{#1}{style}}%
+    \edef\vp@cc{\vpenv@get{#1}{color}}%
+    \ifx\vp@cs\vp@sty@plain
+      \par\noindent\vp@curtitle.\vp@ng@p\space\ignorespaces
+    \else\ifx\vp@cs\vp@sty@border
+      \begin{tcolorbox}[enhanced,breakable,colback=white,
+        colframe=\vp@cc,boxrule=0.7pt,left=6pt,right=6pt,
+        top=4pt,bottom=4pt,sharp corners,
+        before upper={\noindent\vp@curtitle.\vp@ng@p\space}]\ignorespaces
+    \else\ifx\vp@cs\vp@sty@leftbar
+      \begin{tcolorbox}[enhanced,breakable,colback=\vp@cc!4,
+        colframe=white,boxrule=0pt,left=8pt,right=4pt,top=3pt,bottom=3pt,
+        borderline west={3pt}{0pt}{\vp@cc},
+        before upper={\noindent\vp@curtitle.\vp@ng@p\space}]\ignorespaces
+    \else\ifx\vp@cs\vp@sty@box
+      \begin{tcolorbox}[enhanced,breakable,colback=\vp@cc!6,
+        colframe=\vp@cc,boxrule=0.7pt,left=6pt,right=6pt,top=2pt,bottom=4pt,
+        title={\vp@curtitle\vp@ng@h},fonttitle=\bfseries\small,coltitle=white,
+        attach boxed title to top left={yshift=-2mm,xshift=4mm},
+        boxed title style={colback=\vp@cc,colframe=\vp@cc,sharp corners,
+          left=4pt,right=4pt,top=1pt,bottom=1pt}]\ignorespaces
+    \else
+      \begin{tcolorbox}[enhanced,breakable,colback=\vp@cc!5,
+        colframe=\vp@cc!70,boxrule=0.5pt,arc=6pt,
+        left=8pt,right=8pt,top=2pt,bottom=6pt,
+        title={\vp@curtitle\vp@ng@h},fonttitle=\bfseries\normalsize,
+        coltitle=\vp@cc!20!white,colbacktitle=\vp@cc,
+        attach boxed title to top left={yshift=-3mm,xshift=6mm},
+        boxed title style={colback=\vp@cc,colframe=\vp@cc!60,arc=4pt,
+          boxrule=0.5pt,left=6pt,right=6pt,top=2pt,bottom=2pt},
+        shadow={1.5mm}{-1.5mm}{0mm}{\vp@cc!20}]\ignorespaces
+    \fi\fi\fi\fi
+  }{%
+    \edef\vp@cs{\vpenv@get{#1}{style}}%
+    \ifx\vp@cs\vp@sty@plain\par\else\end{tcolorbox}\fi
+    \vp@dotifon{#1}%
+    \vp@dotlines{\vpenv@lines}%
+    \if@compact\vspace{2pt}\else\vspace{4pt}\fi}}
+
+\NewDocumentCommand{\vpSetEnv}{mm}{%
+  \expandafter\let\expandafter\vpenv@tmp@name\csname vpenv@#1@name\endcsname
+  \expandafter\let\expandafter\vpenv@tmp@style\csname vpenv@#1@style\endcsname
+  \expandafter\let\expandafter\vpenv@tmp@color\csname vpenv@#1@color\endcsname
+  \expandafter\let\expandafter\vpenv@tmp@icon\csname vpenv@#1@icon\endcsname
+  \setkeys{vpenvDef}{#2}%
+  \vpenv@set{#1}{name}{\vpenv@tmp@name}\vpenv@set{#1}{style}{\vpenv@tmp@style}%
+  \vpenv@set{#1}{color}{\vpenv@tmp@color}\vpenv@set{#1}{icon}{\vpenv@tmp@icon}}
+
+\NewDocumentCommand{\vpResetCounter}{O{0}m}{\setcounter{#2}{#1}}
+
+\vpNewEnv{cau}   {Câu}       {plain}  {vpblue}  {}
+\vpNewEnv{baitap}{Bài tập}   {leftbar}{vpgreen} {}
+\vpNewEnv{bai}   {Bài}       {border} {vpblue}  {}
+\vpNewEnv{vidux} {Ví dụ}     {box}    {vporange}{}
+\vpNewEnv{tinhh} {Tình huống}{fancy}  {vpred}   {}
+
+%% ============================================================
+%% MODULE 10: DONG CHAM TU LUAN
+%% ============================================================
+\newcommand{\vp@dotskip}{6pt}
+\newcommand{\vp@dotcolor}{black}
+\newcommand{\vp@dottitle}{}
+\newcommand{\vp@dotndef}{3}
+
+\define@key{vpDotSetup}{dotskip}  {\renewcommand{\vp@dotskip}{#1}}
+\define@key{vpDotSetup}{dotcolor} {\renewcommand{\vp@dotcolor}{#1}}
+\define@key{vpDotSetup}{dottitle} {\renewcommand{\vp@dottitle}{#1}}
+\NewDocumentCommand{\vpDotSetup}{m}{\setkeys{vpDotSetup}{#1}}
+
+\newif\if@vpdotall\@vpdotallfalse
+\NewDocumentCommand{\vpDotOnAll} {}{\@vpdotalltrue}
+\NewDocumentCommand{\vpDotOffAll}{}{\@vpdotallfalse}
+\NewDocumentCommand{\vpDotOn} {m}{\expandafter\gdef\csname vpdot@#1\endcsname{1}}
+\NewDocumentCommand{\vpDotOff}{m}{\expandafter\gdef\csname vpdot@#1\endcsname{0}}
+
+\newcommand{\vp@isdoton}[1]{%
+  \@ifundefined{vpdot@#1}{%
+    \if@vpdotall\expandafter\@firstoftwo\else\expandafter\@secondoftwo\fi
+  }{\ifnum\csname vpdot@#1\endcsname=1
+    \expandafter\@firstoftwo\else\expandafter\@secondoftwo\fi}}
+
+\newcommand{\vp@dotblock}[1]{%
+  \ifx\vp@dottitle\empty\else
+    \noindent{\footnotesize\color{vpgray}\vp@dottitle}\par\vspace{2pt}\fi
+  \count255=#1\relax
+  \loop\ifnum\count255>0
+    \noindent\textcolor{\vp@dotcolor}{\makebox[\linewidth]{\dotfill}}\par
+    \vspace{\vp@dotskip}\advance\count255-1\repeat}
+
+\newcommand{\vp@dotlines}[1]{\ifnum#1>0\vp@dotblock{#1}\fi}
+
+\NewDocumentCommand{\vpDotLine}   {O{3}}{\vp@dotblock{#1}}
+\NewDocumentCommand{\vpDotLineFull}{O{3}}{%
+  \begin{tcolorbox}[enhanced,breakable,colback=white,
+    colframe=vpgray!40,boxrule=0.4pt,arc=2pt,
+    left=4pt,right=4pt,top=4pt,bottom=4pt]%
+  \vp@dotblock{#1}\end{tcolorbox}}
+
+\newcommand{\vp@dotifon}[1]{%
+  \if@showkey\else\vp@isdoton{#1}{\vp@dotblock{\vp@dotndef}}{}\fi}
+
+\NewDocumentCommand{\vpDotIfOn}{O{3}m}{%
+  \if@showkey\else\vp@isdoton{#2}{\vp@dotblock{#1}}{}\fi}
+
+%% ============================================================
+%% MODULE 11: BANG DAP AN TU DONG (BẢN PURE TEX - SIÊU ỔN ĐỊNH)
+%% ============================================================
+\newcounter{vp@kqtotal}
+\newcounter{vp@dstotal}
+\newcounter{vp@ngtotal}
+
+\newcounter{vp@ci}
+\newcounter{vp@di}
+\newcounter{vp@ni}
+
+\newif\if@vpansopen\@vpansopentrue
+\NewDocumentCommand{\vpAnsOpen} {}{\@vpansopentrue}
+\NewDocumentCommand{\vpAnsClose}{}{\@vpansopenfalse}
+
+\newcommand{\vp@ans@save}[3]{%
+	\if@vpansopen
+	\ifx\relax#3\relax\else\ifx\empty#3\else
+	\stepcounter{vp@#1total}%
+	\expandafter\xdef\csname vp@ans@#1@\arabic{vp@#1total}@num\endcsname{#2}%
+	\expandafter\xdef\csname vp@ans@#1@\arabic{vp@#1total}@val\endcsname{#3}%
+	\fi\fi\fi}
+
+\NewDocumentCommand{\vpAnsClear}{}{%
+	\setcounter{vp@kqtotal}{0}\setcounter{vp@dstotal}{0}%
+	\setcounter{vp@ngtotal}{0}}
+
+\newcommand{\vp@anscols}{10}
+\define@key{vpAnsOpt}{cols}{\renewcommand{\vp@anscols}{#1}}
+
+%% --- Bảng Khách Quan ---
+\NewDocumentCommand{\vpAnsTable}{O{}}{%
+	\setkeys{vpAnsOpt}{#1}%
+	\ifnum\value{vp@kqtotal}=0\else
+	\par\noindent\begin{center}\small
+		\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.3}%
+		
+		%% Gom Header (Câu 1, 2, 3...)
+		\gdef\vp@tabrowA{\textbf{Câu}}%
+		\setcounter{vp@ci}{1}%
+		\loop\ifnum\value{vp@ci}<\numexpr\vp@anscols+1\relax
+		\edef\vp@temp{&\noexpand\textbf{\arabic{vp@ci}}}%
+		\expandafter\g@addto@macro\expandafter\vp@tabrowA\expandafter{\vp@temp}%
+		\stepcounter{vp@ci}%
+		\repeat
+		
+		%% Gom Đáp án (A, B, C...)
+		\gdef\vp@tabrowB{\textbf{Đáp án}}%
+		\setcounter{vp@ci}{1}%
+		\loop\ifnum\value{vp@ci}<\numexpr\vp@anscols+1\relax
+		\ifnum\value{vp@ci}>\value{vp@kqtotal}%
+		\g@addto@macro\vp@tabrowB{&}%
+		\else
+		\edef\vp@temp{&\noexpand\textbf{\expandafter\noexpand\csname vp@ans@kq@\arabic{vp@ci}@val\endcsname}}%
+		\expandafter\g@addto@macro\expandafter\vp@tabrowB\expandafter{\vp@temp}%
+		\fi
+		\stepcounter{vp@ci}%
+		\repeat
+		
+		%% Vẽ bảng
+		\begin{tabular}{|c|*{\vp@anscols}{c|}}
+			\hline \vp@tabrowA \\
+			\hline \vp@tabrowB \\
+			\hline
+	\end{tabular}\end{center}\par\fi}
+
+%% --- Bảng Đúng Sai ---
+\NewDocumentCommand{\vpAnsTableDS}{}{%
+	\ifnum\value{vp@dstotal}=0\else
+	\par\noindent\begin{center}\small
+		\setlength{\tabcolsep}{5pt}\renewcommand{\arraystretch}{1.3}%
+		\gdef\vp@tabbody{}%
+		\setcounter{vp@di}{1}%
+		\loop\ifnum\value{vp@di}<\numexpr\value{vp@dstotal}+1\relax
+		\edef\vp@temp{%
+			\expandafter\noexpand\csname vp@ans@ds@\arabic{vp@di}@num\endcsname &
+			\expandafter\noexpand\csname vp@ans@ds@\arabic{vp@di}@val\endcsname \noexpand\\ \noexpand\hline
+		}%
+		\expandafter\g@addto@macro\expandafter\vp@tabbody\expandafter{\vp@temp}%
+		\stepcounter{vp@di}%
+		\repeat
+		\begin{tabular}{|c|l|}\hline
+			\textbf{Câu}&\textbf{Đáp án}\\\hline
+			\vp@tabbody
+	\end{tabular}\end{center}\par\fi}
+
+%% --- Bảng Trả Lời Ngắn ---
+\NewDocumentCommand{\vpAnsTableNG}{}{%
+	\ifnum\value{vp@ngtotal}=0\else
+	\par\noindent\begin{center}\small
+		\setlength{\tabcolsep}{6pt}\renewcommand{\arraystretch}{1.3}%
+		\gdef\vp@tabbody{}%
+		\setcounter{vp@ni}{1}%
+		\loop\ifnum\value{vp@ni}<\numexpr\value{vp@ngtotal}+1\relax
+		\edef\vp@temp{%
+			\expandafter\noexpand\csname vp@ans@ng@\arabic{vp@ni}@num\endcsname &
+			\expandafter\noexpand\csname vp@ans@ng@\arabic{vp@ni}@val\endcsname \noexpand\\ \noexpand\hline
+		}%
+		\expandafter\g@addto@macro\expandafter\vp@tabbody\expandafter{\vp@temp}%
+		\stepcounter{vp@ni}%
+		\repeat
+		\begin{tabular}{|c|c|}\hline
+			\textbf{Câu}&\textbf{Đáp án}\\\hline
+			\vp@tabbody
+	\end{tabular}\end{center}\par\fi}
+
+\NewDocumentCommand{\vpAnsTableFull}{}{%
+	\ifnum\value{vp@kqtotal}>0
+	\noindent\textbf{Trắc nghiệm khách quan:}\par\vpAnsTable\vspace{4pt}\fi
+	\ifnum\value{vp@dstotal}>0
+	\noindent\textbf{Trắc nghiệm đúng/sai:}\par\vpAnsTableDS\vspace{4pt}\fi
+	\ifnum\value{vp@ngtotal}>0
+	\noindent\textbf{Trả lời ngắn:}\par\vpAnsTableNG\fi}
+
+%% ============================================================
+%% MODULE 12: LOI GIAI LINH HOAT (FIX BỘ ĐỆM BẤT TỬ)
+%% ============================================================
+\NewDocumentCommand{\vpSolMode}{m}{\renewcommand{\vp@solmode}{#1}}
+\newcommand{\vp@solchan}{}
+\NewDocumentCommand{\vpSolOn} {m}{\renewcommand{\vp@solchan}{#1}}
+\NewDocumentCommand{\vpSolOff}{}  {\renewcommand{\vp@solchan}{}}
+
+\newcommand{\vpsol@append}[2]{%
+	\@ifundefined{vpsolbuf@#1}%
+	{\expandafter\gdef\csname vpsolbuf@#1\endcsname{#2}}%
+	{\expandafter\g@addto@macro\csname vpsolbuf@#1\endcsname{#2}}}
+\newcommand{\vpsol@print}[1]{%
+	\@ifundefined{vpsolbuf@#1}{}{\csname vpsolbuf@#1\endcsname}}
+\newcommand{\vpsol@clear}[1]{%
+	\expandafter\gdef\csname vpsolbuf@#1\endcsname{}}
+
+%% Đưa \BODY vào Token (chống thất thoát biến)
+\NewEnviron{vpSolSave}[1]{%
+	\begingroup
+	\toks0=\expandafter{\BODY}%
+	\edef\x{\endgroup\noexpand\vpsol@append{#1}{\the\toks0}}\x}
+
+\NewDocumentCommand{\vpSolPrint}{sm}{%
+	\IfBooleanTF{#1}{\vpsol@print{#2}}{\vpsol@print{#2}\vpsol@clear{#2}}}
+\NewDocumentCommand{\vpSolClear}{m}{\vpsol@clear{#1}}
+
+%% Định dạng hộp lời giải (THÊM THAM SỐ SỐ CÂU: #1 là số câu, #2 là nội dung)
+\newcommand{\vp@solboxwrap}[2]{%
+	\par\noindent
+	\begin{tcolorbox}[colback=vpgraylight,colframe=vpblue,
+		title={\textbf{ \vpNameCau~#1}},fonttitle=\small\bfseries,
+		left=4pt,right=4pt,top=4pt,bottom=4pt,breakable]%
+		#2\end{tcolorbox}}
+
+%% Sử dụng \NewEnviron thay vì \newenvironment
+\NewEnviron{loigiai}{%
+	\def\vp@sol@act{inline}%
+	\ifx\vp@solchan\empty\def\vp@sol@act{\vp@solmode}%
+	\else\def\vp@sol@act{defer}\fi
+	\def\vp@sol@hide{hide}\def\vp@sol@defer{defer}%
+	
+	\ifx\vp@sol@act\vp@sol@hide
+	%% Chế độ ẩn: không làm gì cả
+	\else\ifx\vp@sol@act\vp@sol@defer
+	%% Chế độ gom: Bọc \BODY vào token list và bắt chết số câu (\thevpCau)
+	\begingroup
+	\toks0=\expandafter{\BODY}%
+	\edef\x{\endgroup
+		\noexpand\vpsol@append{\vp@solchan}{\noexpand\vp@solboxwrap{\thevpCau}{\the\toks0}}%
+	}%
+	\x
+	\else
+	%% Chế độ inline: In trực tiếp kèm số câu hiện tại
+	\if@showkey
+	\vp@solboxwrap{\thevpCau}{\BODY}%
+	\fi
+	\fi\fi
+}
+
+\AtEndDocument{%
+	\@ifundefined{vpsolbuf@cuoifile}{}{%
+		\expandafter\ifx\csname vpsolbuf@cuoifile\endcsname\empty\else
+		\clearpage{\large\bfseries Lời giải chi tiết}%
+		\par\vspace{6pt}\vpSolPrint{cuoifile}\fi}}
+
+%% ============================================================
+%% MODULE 13: TRANG BIA
+%% ============================================================
+\NewDocumentCommand{\vpTrangBia}{mmmmO{}}{%
+  \begin{titlepage}\centering\vspace*{2cm}
+    \if\relax\detokenize{#5}\relax\else
+      \includegraphics[height=3cm]{#5}\\[1cm]\fi
+    {\huge\bfseries\color{vpblue}#1}\\[0.8cm]
+    {\large\color{vpgray}#2}\\[1.5cm]
+    \noindent\rule{0.5\linewidth}{1pt}\\[1cm]
+    {\large#3}\\[0.5cm]{\normalsize#4}\vfill
+  \end{titlepage}}
+
+%% ============================================================
+%% MODULE 14: TITLE STYLE ENGINE
+%% ============================================================
+
+\RequirePackage{titlesec}
+
+%% ── Luu tru style ────────────────────────────────────────────
+\newcommand{\vpts@set}[3]{\expandafter\gdef\csname vpts@#1@#2\endcsname{#3}}
+\newcommand{\vpts@get}[2]{\csname vpts@#1@#2\endcsname}
+
+%% Style dang hoat dong
+\newcommand{\vp@style@chapter}   {vp-ch-stripe}
+\newcommand{\vp@style@section}   {vp-sec-bar}
+\newcommand{\vp@style@subsection}{vp-sub-dot}
+\newcommand{\vp@style@doc}       {vp-doc-clean}
+
+\newcommand{\vp@title@color}{vpblue}
+
+%% ── MAGIC FIX: Giao trực tiếp việc định nghĩa cho \gdef ──────
+%% Điều này cho phép dùng #1 và #2 hoàn toàn hợp lệ ở mọi nơi
+\newcommand{\vpDefTitleStyle}[1]{%
+	\expandafter\gdef\csname vpts@#1@render\endcsname##1##2%
+}
+
+%% ── \vpSetTitleStyle{loai}{ten-style} ────────────────────────
+\NewDocumentCommand{\vpSetTitleStyle}{mm}{%
+	\ifstrequal{#1}{chapter}   {\renewcommand{\vp@style@chapter}{#2}}{}%
+	\ifstrequal{#1}{section}   {\renewcommand{\vp@style@section}{#2}}{}%
+	\ifstrequal{#1}{subsection}{\renewcommand{\vp@style@subsection}{#2}}{}%
+	\ifstrequal{#1}{doc}       {\renewcommand{\vp@style@doc}{#2}}{}}
+
+%% ── Lenh render chinh ────────────────────────────────────────
+\newcommand{\vp@rendertitle}[3]{%
+	\@ifundefined{vpts@#1@render}{%
+		\par\noindent{\large\bfseries\color{vpblue}#2}\par
+	}{%
+		\vpts@get{#1}{render}{#2}{#3}%
+}}
+
+%% ── Keys ─────────────────────────────────────────────────────
+\newcommand{\vp@topt@so}   {}
+\newcommand{\vp@topt@color}{}
+\newcommand{\vp@topt@style}{}
+\define@key{vpTitleOpt}{so}   {\renewcommand{\vp@topt@so}{#1}}
+\define@key{vpTitleOpt}{color}{\renewcommand{\vp@topt@color}{#1}}
+\define@key{vpTitleOpt}{style}{\renewcommand{\vp@topt@style}{#1}}
+
+\newcommand{\vp@topt@reset}{%
+	\renewcommand{\vp@topt@so}{}%
+	\renewcommand{\vp@topt@color}{}%
+	\renewcommand{\vp@topt@style}{}}
+
+%% ── Lenh cong khai ───────────────────────────────────────────
+
+\NewDocumentCommand{\vpChapter}{O{}m}{%
+	\vp@topt@reset\setkeys{vpTitleOpt}{#1}%
+	\if\relax\detokenize\expandafter{\vp@topt@color}\relax\else
+	\renewcommand{\vp@title@color}{\vp@topt@color}\fi
+	\def\vp@cur@style{\vp@style@chapter}%
+	\if\relax\detokenize\expandafter{\vp@topt@style}\relax\else\def\vp@cur@style{\vp@topt@style}\fi
+	\vp@rendertitle{\vp@cur@style}{#2}{\vp@topt@so}%
+	\renewcommand{\vp@title@color}{vpblue}}
+
+\NewDocumentCommand{\vpSection}{O{}m}{%
+	\vp@topt@reset\setkeys{vpTitleOpt}{#1}%
+	\if\relax\detokenize\expandafter{\vp@topt@color}\relax\else
+	\renewcommand{\vp@title@color}{\vp@topt@color}\fi
+	\def\vp@cur@style{\vp@style@section}%
+	\if\relax\detokenize\expandafter{\vp@topt@style}\relax\else\def\vp@cur@style{\vp@topt@style}\fi
+	\vp@rendertitle{\vp@cur@style}{#2}{\vp@topt@so}%
+	\renewcommand{\vp@title@color}{vpblue}}
+
+\NewDocumentCommand{\vpSubsection}{O{}m}{%
+	\vp@topt@reset\setkeys{vpTitleOpt}{#1}%
+	\if\relax\detokenize\expandafter{\vp@topt@color}\relax\else
+	\renewcommand{\vp@title@color}{\vp@topt@color}\fi
+	\def\vp@cur@style{\vp@style@subsection}%
+	\if\relax\detokenize\expandafter{\vp@topt@style}\relax\else\def\vp@cur@style{\vp@topt@style}\fi
+	\vp@rendertitle{\vp@cur@style}{#2}{\vp@topt@so}%
+	\renewcommand{\vp@title@color}{vpblue}}
+
+\NewDocumentCommand{\vpDocTitle}{O{}mm}{%
+	\vp@topt@reset\setkeys{vpTitleOpt}{#1}%
+	\if\relax\detokenize\expandafter{\vp@topt@color}\relax\else
+	\renewcommand{\vp@title@color}{\vp@topt@color}\fi
+	\def\vp@cur@style{\vp@style@doc}%
+	\if\relax\detokenize\expandafter{\vp@topt@style}\relax\else\def\vp@cur@style{\vp@topt@style}\fi
+	\vp@rendertitle{\vp@cur@style}{#2}{#3}%
+	\renewcommand{\vp@title@color}{vpblue}}
+
+%% ════════════════════════════════════════════════════════════
+%% STYLE CO SAN (Bây giờ dùng #1, #2 an toàn 100%)
+%% ════════════════════════════════════════════════════════════
+
+\vpDefTitleStyle{vp-ch-stripe}{%
+	\par\vspace{8pt}%
+	\noindent
+	\begin{tikzpicture}
+		% Thanh nền màu
+		\node[fill=\vp@title@color, minimum width=\linewidth,
+		minimum height=1.6cm, anchor=west, inner sep=0pt] (bar) at (0,0) {};
+		
+		% SỬA LỖI: Gom chung "Chương" và "Tên chương" vào một node có hỗ trợ xuống dòng (align=left)
+		\node[anchor=west, inner sep=0pt, xshift=1.5em, align=left] at (bar.west)
+		{\ifx\relax#2\relax\else
+			{\color{white}\fontsize{11}{13}\selectfont\textsf{Chương~#2}}\\[2pt]
+			\fi
+			{\color{white}\fontsize{16}{20}\selectfont\bfseries #1}};
+		
+		% Số mờ khổng lồ bên phải
+		\node[anchor=east, inner sep=0pt, xshift=-1em,text opacity=0.5] at (bar.east)
+		{\color{white!30}\fontsize{60}{60}\selectfont\bfseries
+			\ifx\relax#2\relax\else#2\fi};
+	\end{tikzpicture}%
+	\par\vspace{6pt}}
+
+\vpDefTitleStyle{vp-ch-corner}{%
+	\par\vspace{10pt}%
+	\noindent
+	\begin{tikzpicture}
+		\fill[\vp@title@color] (0,0) rectangle (0.55,1.4);
+		\fill[\vp@title@color!25] (0.55,0) rectangle (\linewidth,0.18);
+		\node[anchor=south west, inner sep=0pt, xshift=0.75cm, yshift=0.25cm] at (0,0)
+		{\begin{minipage}{\dimexpr\linewidth-1cm\relax}
+				\ifx\relax#2\relax\else
+				{\small\color{\vp@title@color}\textsf{Chương~#2}}\\[-2pt]\fi
+				{\fontsize{16}{20}\selectfont\bfseries\color{vpgray!20!black}#1}
+		\end{minipage}};
+	\end{tikzpicture}%
+	\par\vspace{4pt}}
+
+\vpDefTitleStyle{vp-ch-bold}{%
+	\par\vspace{8pt}%
+	\noindent\textcolor{\vp@title@color!60}{\rule{\linewidth}{2.5pt}}\\[4pt]%
+	\ifx\relax#2\relax\else
+	\noindent{\small\color{\vp@title@color}\textsf{Chương~#2}}\\[2pt]\fi
+	\noindent{\fontsize{17}{21}\selectfont\bfseries\color{vpgray!10!black}#1}\\[4pt]%
+	\noindent\textcolor{\vp@title@color}{\rule{0.4\linewidth}{1.5pt}}%
+	\textcolor{\vp@title@color!30}{\rule{0.6\linewidth}{1.5pt}}%
+	\par\vspace{4pt}}
+
+\vpDefTitleStyle{vp-sec-bar}{%
+	\par\vspace{6pt}%
+	\noindent
+	\begin{tikzpicture}[baseline=(T.base)]
+		\node[fill=\vp@title@color, minimum width=0.32cm, minimum height=1em, inner sep=0pt] {};
+		\node[anchor=west, xshift=0.45cm] (T) at (0,0)
+		{\fontsize{13}{16}\selectfont\bfseries
+			\ifx\relax#2\relax\else\textcolor{\vp@title@color}{#2.}~\fi#1};
+	\end{tikzpicture}%
+	\par\vspace{3pt}}
+
+\vpDefTitleStyle{vp-sec-line}{%
+	\par\vspace{6pt}%
+	\noindent
+	\begin{tcolorbox}[enhanced, colback=\vp@title@color!6, colframe=\vp@title@color,
+		boxrule=0pt, left=8pt, right=6pt, top=4pt, bottom=4pt,
+		borderline west={3pt}{0pt}{\vp@title@color}, sharp corners]
+		{\fontsize{13}{16}\selectfont\bfseries
+			\ifx\relax#2\relax\else\textcolor{\vp@title@color}{#2.}~\fi#1}
+	\end{tcolorbox}%
+	\vspace{2pt}}
+
+\vpDefTitleStyle{vp-sec-box}{%
+	\par\vspace{6pt}%
+	\noindent
+	\begin{tcolorbox}[enhanced, colback=\vp@title@color!12, colframe=\vp@title@color!60,
+		boxrule=0.6pt, left=8pt, right=6pt, top=5pt, bottom=5pt, arc=5pt]
+		{\fontsize{13}{16}\selectfont\bfseries
+			\ifx\relax#2\relax\else\textcolor{\vp@title@color}{#2.}~\fi#1}
+	\end{tcolorbox}%
+	\vspace{2pt}}
+
+\vpDefTitleStyle{vp-sub-dot}{%
+	\par\vspace{4pt}%
+	\noindent
+	\begin{tikzpicture}[baseline=(T.base)]
+		\fill[\vp@title@color] (0,0) circle (0.22em);
+		\node[anchor=west, xshift=0.42cm] (T) at (0,0)
+		{\fontsize{11.5}{14}\selectfont\bfseries
+			\ifx\relax#2\relax\else\textcolor{\vp@title@color}{#2.}~\fi#1};
+	\end{tikzpicture}%
+	\par\vspace{2pt}}
+
+\vpDefTitleStyle{vp-sub-arrow}{%
+	\par\vspace{4pt}%
+	\noindent\textcolor{\vp@title@color}{$\blacktriangleright$}~%
+	{\fontsize{11.5}{14}\selectfont\bfseries
+		\ifx\relax#2\relax\else\textcolor{\vp@title@color}{#2.}~\fi#1}%
+	\par\vspace{2pt}}
+
+\vpDefTitleStyle{vp-sub-underline}{%
+	\par\vspace{4pt}%
+	\noindent
+	{\fontsize{11.5}{14}\selectfont\bfseries
+		\ifx\relax#2\relax\else\textcolor{\vp@title@color}{#2.}~\fi#1}\\[-6pt]%
+	\noindent\textcolor{\vp@title@color}{\rule{0.3\linewidth}{1pt}}%
+	\par\vspace{2pt}}
+
+\vpDefTitleStyle{vp-doc-clean}{%
+	\par\vspace{4pt}%
+	\begin{center}
+		{\fontsize{18}{22}\selectfont\bfseries\color{\vp@title@color}#1}\\[5pt]
+		\ifx\relax#2\relax\else{\normalsize\color{vpgray}#2}\\[6pt]\fi
+		\noindent\textcolor{\vp@title@color}{\rule{0.55\linewidth}{1.5pt}}
+	\end{center}%
+	\vspace{4pt}}
+
+\vpDefTitleStyle{vp-doc-banner}{%
+	\par\vspace{4pt}%
+	\begin{tcolorbox}[enhanced, colback=\vp@title@color, colframe=\vp@title@color,
+		left=1.5em, right=1.5em, top=1em, bottom=1em, arc=0pt, sharp corners]
+		\begin{center}
+			{\fontsize{17}{21}\selectfont\bfseries\color{white}#1}%
+			\ifx\relax#2\relax\else\\[4pt]{\normalsize\color{white!80}#2}\fi
+		\end{center}
+	\end{tcolorbox}%
+	\vspace{4pt}}
+
+\vpDefTitleStyle{vp-doc-tikz}{%
+	\par\vspace{4pt}%
+	\noindent
+	\begin{tikzpicture}
+		\fill[\vp@title@color] (0,0) rectangle (\linewidth,2.4);
+		\foreach \x in {0.5,2.0,3.5,5.0,6.5,8.0,9.5,11.0,12.5}{
+			\fill[white,opacity=0.05] (\x,-0.1) rectangle (\x+1.2,2.5);}
+		\draw[white,opacity=0.15,line width=1pt] (0,0.4) -- (\linewidth,0.4);
+		\node[anchor=center] at ({0.5*\linewidth},1.4)
+		{\color{white}\fontsize{17}{21}\selectfont\bfseries#1};
+		\node[anchor=center] at ({0.5*\linewidth},0.55)
+		{\color{white!85}\normalsize\ifx\relax#2\relax\else#2\fi};
+	\end{tikzpicture}%
+	\vspace{4pt}}
+
+\vpDefTitleStyle{vp-doc-split}{%
+	\par\vspace{4pt}%
+	\begin{tikzpicture}
+		\fill[\vp@title@color] (0,0) rectangle (0.38\linewidth,2.0);
+		\fill[\vp@title@color!10] (0.38\linewidth,0) rectangle (\linewidth,2.0);
+		\node[anchor=center, text width=0.32\linewidth, align=center]
+		at (0.19\linewidth,1.0)
+		{\color{white}\fontsize{14}{17}\selectfont\bfseries#1};
+		\node[anchor=west, text width=0.56\linewidth, align=left,
+		xshift=0.41\linewidth] at (0,1.0)
+		{\color{\vp@title@color!30!black}\normalsize\ifx\relax#2\relax\else#2\fi};
+	\end{tikzpicture}%
+	\vspace{4pt}}
+
+\endinput
+
